@@ -66,7 +66,7 @@ body.introing{overflow:hidden;height:100vh}
 <section id="gate" hidden>
   <span class="eye">Entry protocol</span>
   <h1>Channel<br>Access</h1>
-  <p class="sub" id="gsub">Unlock access to the private channel. One-time entry: 250 &#9733; Telegram Stars, includes your first month.</p>
+  <p class="sub" id="gsub">Unlock access to the private channel. One-time entry: 600 &#9733; Telegram Stars. No subscription.</p>
   <div class="card c"><button class="btn solid" id="pay" type="button" style="width:100%">Unlock access</button><p class="err" id="pe" role="alert" style="margin:10px 0 0"></p></div>
 </section>
 
@@ -90,10 +90,10 @@ const $=i=>document.getElementById(i);
 const H={apikey:CFG.KEY,Authorization:"Bearer "+CFG.KEY,"Content-Type":"application/json"};
 const show=id=>["gate","done"].forEach(s=>$(s).hidden=s!==id);
 
-/* ---------- Telegram Stars: 250 one-time entry (includes month 1), then 20/month subscription ---------- */
+/* ---------- Telegram Stars: 600 one-time entry, no subscription ---------- */
 const TG=window.Telegram&&Telegram.WebApp,INIT=(TG&&TG.initData)||"";
 try{if(TG){TG.ready();TG.expand()}}catch(e){}
-let MODE="entry",rerouted=false,PRE=null;
+let MODE="entry",PRE=null;
 /* warm up: create the invoice link in the background while the user reads the page */
 function prefetch(){if(!INIT)return;PRE=api("invoice",{kind:MODE}).then(r=>(r&&r.link)||null).catch(()=>null)}
 async function api(action,extra){
@@ -101,13 +101,12 @@ async function api(action,extra){
   let j={};try{j=await r.json()}catch(_){}
   if(!r.ok){const er=new Error((j&&j.error)||("HTTP "+r.status));er.status=r.status;er.code=j&&j.error;throw er}
   return j}
-function gateMode(m){MODE=m;
-  $("gsub").textContent=m==="entry"?"Unlock access to the private channel. One-time entry: 250 \u2605 Telegram Stars, includes your first month.":"Your first month is covered by the entry fee. To keep your place in the channel from here on: 20 \u2605 every 30 days. Cancel anytime in Telegram.";
-  $("pay").textContent=m==="entry"?"Unlock access":"Activate monthly access";show("gate");prefetch()}
-/* where to resume: never paid -> pay entry (covers month 1); paid month ending/over -> 20 \u2605 monthly; otherwise straight into the channel */
+function gateMode(){MODE="entry";
+  $("gsub").textContent="Unlock access to the private channel. One-time entry: 600 \u2605 Telegram Stars. No subscription.";
+  $("pay").textContent="Unlock access";show("gate");prefetch()}
+/* where to resume: never paid -> pay the one-time entry; already paid -> straight into the channel */
 function route(st){
-  if(!(st.paid||st.synced))return gateMode("entry");   // members already on record are never asked for the entry fee again
-  if(!st.sub||st.renew)return gateMode("sub");         // monthly 20 \u2605 only when the first paid month is ending or over
+  if(!(st.paid||st.synced))return gateMode();   // members already on record are never asked for the entry fee again
   grant()}
 /* paid and in good standing: add them to the channel right away */
 async function grant(){
@@ -122,21 +121,20 @@ function finish(j){
     const open=()=>{try{TG.openTelegramLink(j.invite)}catch(e){location.href=j.invite}};
     const a=$("inv");a.textContent="Request to join channel";a.hidden=false;a.onclick=()=>{open();pollAccess()};
     setTimeout(()=>{open();pollAccess()},600)}   // opens the join prompt by itself; the bot approves the request the moment it arrives
-  else if(j.error==="subscription"&&!rerouted){rerouted=true;api("status").then(route).catch(()=>{})}
   else{$("dn").textContent="Could not confirm access. Tap below to try again.";
     const a=$("inv");a.textContent="Try again";a.hidden=false;a.onclick=grant}}
 /* after the join prompt opens, keep checking until the bot has approved the request, then continue automatically */
 let polling=false;
 function pollAccess(){if(polling)return;polling=true;let n=0;
   const t=setInterval(async()=>{n++;try{const r=await api("access");if(r&&r.approved){clearInterval(t);finish(r)}}catch(e){}if(n>60){clearInterval(t);polling=false}},2500)}
-async function waitFor(k,n=12){for(let i=0;i<n;i++){try{const s=await api("status");if(k==="paid"?s.paid:(s.sub&&!s.renew))return s}catch(e){}await new Promise(r=>setTimeout(r,1000))}return null}
+async function waitFor(n=12){for(let i=0;i<n;i++){try{const s=await api("status");if(s.paid)return s}catch(e){}await new Promise(r=>setTimeout(r,1000))}return null}
 $("pay").onclick=async()=>{
   const b=$("pay"),e=$("pe"),label=b.textContent;e.textContent="";
   if(!INIT){e.textContent="Open this from the Telegram bot to continue.";return}
   b.disabled=true;b.classList.add("loading");b.textContent="Synchronizing\u2026";
   const reset=()=>{b.disabled=false;b.classList.remove("loading");b.textContent=label};
   /* wait for the bot webhook to record the payment, then continue */
-  const confirm=async()=>{b.textContent="Confirming\u2026";const s=await waitFor(MODE==="entry"?"paid":"sub");
+  const confirm=async()=>{b.textContent="Confirming\u2026";const s=await waitFor();
     if(s){reset();return route(s)}
     e.textContent="Payment received, still confirming. Reopen in a moment.";reset()};
 
@@ -165,7 +163,7 @@ $("pay").onclick=async()=>{
     try{
       TG.openTelegramLink(link);
       e.textContent="Complete the payment in Telegram, then come back here.";
-      const s=await waitFor(MODE==="entry"?"paid":"sub",90);
+      const s=await waitFor(90);
       if(s){e.textContent="";reset();return route(s)}
       reset();
     }catch(y){
